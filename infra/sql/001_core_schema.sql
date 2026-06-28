@@ -1,0 +1,138 @@
+CREATE TABLE Tenants (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    Name NVARCHAR(200) NOT NULL,
+    Slug NVARCHAR(120) NOT NULL UNIQUE,
+    PlanCode NVARCHAR(80) NOT NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    UpdatedAt DATETIMEOFFSET NULL,
+    IsDeleted BIT NOT NULL DEFAULT 0
+);
+
+CREATE TABLE Users (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    Email NVARCHAR(320) NOT NULL,
+    DisplayName NVARCHAR(160) NOT NULL,
+    PasswordHash NVARCHAR(500) NULL,
+    IsActive BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    UpdatedAt DATETIMEOFFSET NULL,
+    IsDeleted BIT NOT NULL DEFAULT 0,
+    CONSTRAINT FK_Users_Tenants FOREIGN KEY (TenantId) REFERENCES Tenants(Id)
+);
+
+CREATE UNIQUE INDEX UX_Users_Tenant_Email ON Users(TenantId, Email) WHERE IsDeleted = 0;
+
+CREATE TABLE Roles (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NULL,
+    Code NVARCHAR(80) NOT NULL,
+    Name NVARCHAR(120) NOT NULL
+);
+
+CREATE TABLE UserRoles (
+    UserId UNIQUEIDENTIFIER NOT NULL,
+    RoleId UNIQUEIDENTIFIER NOT NULL,
+    PRIMARY KEY (UserId, RoleId),
+    CONSTRAINT FK_UserRoles_Users FOREIGN KEY (UserId) REFERENCES Users(Id),
+    CONSTRAINT FK_UserRoles_Roles FOREIGN KEY (RoleId) REFERENCES Roles(Id)
+);
+
+CREATE TABLE PatientProfiles (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    DisplayName NVARCHAR(160) NOT NULL,
+    DateOfBirth DATE NOT NULL,
+    SupportLevel INT NOT NULL,
+    PrimaryCommunicationStyle NVARCHAR(500) NULL,
+    SensoryProfileSummary NVARCHAR(2000) NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    UpdatedAt DATETIMEOFFSET NULL,
+    IsDeleted BIT NOT NULL DEFAULT 0,
+    CONSTRAINT FK_PatientProfiles_Tenants FOREIGN KEY (TenantId) REFERENCES Tenants(Id)
+);
+
+CREATE INDEX IX_PatientProfiles_Tenant_DisplayName ON PatientProfiles(TenantId, DisplayName) WHERE IsDeleted = 0;
+
+CREATE TABLE Assessments (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    PatientProfileId UNIQUEIDENTIFIER NOT NULL,
+    TemplateCode NVARCHAR(100) NOT NULL,
+    Status NVARCHAR(40) NOT NULL,
+    RawScore DECIMAL(9,2) NULL,
+    RiskScore INT NULL,
+    AnswersJson NVARCHAR(MAX) NOT NULL,
+    SubmittedAt DATETIMEOFFSET NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT FK_Assessments_PatientProfiles FOREIGN KEY (PatientProfileId) REFERENCES PatientProfiles(Id)
+);
+
+CREATE INDEX IX_Assessments_Tenant_Patient_Created ON Assessments(TenantId, PatientProfileId, CreatedAt DESC);
+
+CREATE TABLE BehaviorObservations (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    PatientProfileId UNIQUEIDENTIFIER NOT NULL,
+    Context NVARCHAR(500) NOT NULL,
+    Antecedent NVARCHAR(1000) NOT NULL,
+    Behavior NVARCHAR(1000) NOT NULL,
+    Consequence NVARCHAR(1000) NOT NULL,
+    Intensity INT NOT NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    IsDeleted BIT NOT NULL DEFAULT 0,
+    CONSTRAINT FK_BehaviorObservations_PatientProfiles FOREIGN KEY (PatientProfileId) REFERENCES PatientProfiles(Id)
+);
+
+CREATE INDEX IX_BehaviorObservations_Tenant_Patient_Created
+ON BehaviorObservations(TenantId, PatientProfileId, CreatedAt DESC) WHERE IsDeleted = 0;
+
+CREATE TABLE CarePlans (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    PatientProfileId UNIQUEIDENTIFIER NOT NULL,
+    Title NVARCHAR(200) NOT NULL,
+    Status NVARCHAR(40) NOT NULL,
+    StartsAt DATE NOT NULL,
+    EndsAt DATE NULL,
+    CreatedByUserId UNIQUEIDENTIFIER NOT NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT FK_CarePlans_PatientProfiles FOREIGN KEY (PatientProfileId) REFERENCES PatientProfiles(Id),
+    CONSTRAINT FK_CarePlans_Users FOREIGN KEY (CreatedByUserId) REFERENCES Users(Id)
+);
+
+CREATE TABLE Appointments (
+    Id UNIQUEIDENTIFIER NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    PatientProfileId UNIQUEIDENTIFIER NOT NULL,
+    TherapistUserId UNIQUEIDENTIFIER NOT NULL,
+    StartsAt DATETIMEOFFSET NOT NULL,
+    EndsAt DATETIMEOFFSET NOT NULL,
+    Modality NVARCHAR(40) NOT NULL,
+    Status NVARCHAR(40) NOT NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+    CONSTRAINT FK_Appointments_PatientProfiles FOREIGN KEY (PatientProfileId) REFERENCES PatientProfiles(Id),
+    CONSTRAINT FK_Appointments_Therapists FOREIGN KEY (TherapistUserId) REFERENCES Users(Id)
+);
+
+CREATE INDEX IX_Appointments_Tenant_Therapist_StartsAt ON Appointments(TenantId, TherapistUserId, StartsAt);
+CREATE INDEX IX_Appointments_Tenant_Patient_StartsAt ON Appointments(TenantId, PatientProfileId, StartsAt DESC);
+
+CREATE TABLE AuditLogs (
+    Id BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    TenantId UNIQUEIDENTIFIER NOT NULL,
+    ActorUserId UNIQUEIDENTIFIER NULL,
+    SubjectPatientProfileId UNIQUEIDENTIFIER NULL,
+    Action NVARCHAR(160) NOT NULL,
+    ResourceType NVARCHAR(120) NOT NULL,
+    ResourceId NVARCHAR(120) NULL,
+    IpAddress NVARCHAR(64) NULL,
+    UserAgent NVARCHAR(500) NULL,
+    CorrelationId NVARCHAR(100) NOT NULL,
+    MetadataJson NVARCHAR(MAX) NULL,
+    CreatedAt DATETIMEOFFSET NOT NULL DEFAULT SYSDATETIMEOFFSET()
+);
+
+CREATE INDEX IX_AuditLogs_Tenant_Created ON AuditLogs(TenantId, CreatedAt DESC);
+CREATE INDEX IX_AuditLogs_Subject_Created ON AuditLogs(TenantId, SubjectPatientProfileId, CreatedAt DESC);
+

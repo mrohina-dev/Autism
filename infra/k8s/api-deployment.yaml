@@ -1,0 +1,54 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: autisem-api
+  labels:
+    app: autisem-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: autisem-api
+  template:
+    metadata:
+      labels:
+        app: autisem-api
+    spec:
+      containers:
+        - name: api
+          image: autisem/api:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: ConnectionStrings__SqlServer
+              valueFrom:
+                secretKeyRef:
+                  name: autisem-secrets
+                  key: sqlserver
+          readinessProbe:
+            httpGet:
+              path: /swagger/index.html
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: autisem-api
+spec:
+  selector:
+    app: autisem-api
+  ports:
+    - port: 80
+      targetPort: 8080
+

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Autisem.Api/Autisem.Api.csproj" />
+  <Project Path="Autisem.Application/Autisem.Application.csproj" />
+  <Project Path="Autisem.Domain/Autisem.Domain.csproj" />
+  <Project Path="Autisem.Infrastructure/Autisem.Infrastructure.csproj" />
+</Solution>
+
